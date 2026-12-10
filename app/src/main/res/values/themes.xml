@@ -9,7 +9,7 @@
         <item name="android:statusBarColor">#0D47A1</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
-    <style name="Theme.ScanHP.Dark" parent="Theme.MaterialComponents.DarkActionBar">
+    <style name="Theme.ScanHP.Dark" parent="Theme.MaterialComponents">
         <item name="colorPrimary">#1565C0</item>
         <item name="colorPrimaryVariant">#0D47A1</item>
         <item name="colorOnPrimary">#FFFFFF</item>
