@@ -40,8 +40,13 @@ object Img {
         return try {
             val cr = ctx.contentResolver
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) } ?: return false
-            if (o.outWidth <= 0) return false
+            // inJustDecodeBounds luôn trả về null, chỉ đọc o.outWidth/outHeight
+            var opened = false
+            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o); opened = true }
+            if (!opened || o.outWidth <= 0) {
+                Reporter.note("importTo: không đọc được kích thước (opened=$opened w=${o.outWidth}) $uri")
+                return false
+            }
             var s = 1
             while (max(o.outWidth, o.outHeight) / (s * 2) >= maxSide) s *= 2
             var b = cr.openInputStream(uri)?.use {
@@ -58,6 +63,7 @@ object Img {
             b.recycle()
             true
         } catch (e: Throwable) {
+            Reporter.error("Img.importTo", e)
             false
         }
     }

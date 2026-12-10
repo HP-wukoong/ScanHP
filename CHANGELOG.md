@@ -1,3 +1,6 @@
+## ScanHP 1.2.2
+- Sửa lỗi chính: chụp xong báo "không đọc được ảnh" (mọi ảnh chụp/nhập bị loại do đọc kích thước ảnh sai). Ghi lỗi thật vào nhật ký gửi GitHub
+
 ## ScanHP 1.2.1
 - Sửa lỗi cài đặt: bộ cài vivo báo "APK thiếu chứng chỉ nhà phát triển". Thêm chữ ký v1 bên cạnh v2/v3 để mọi bộ cài đều nhận
 
