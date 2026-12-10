@@ -1,3 +1,7 @@
+## ScanHP 1.3.1
+- OCR dùng ML Kit (mô hình Google chạy trên máy) làm mặc định, tự chuyển sang Tesseract tiếng Việt nếu lỗi; thêm nút "Đọc lại (Tesseract)" để đối chiếu
+- Xuất văn bản OCR ra file Word (.docx), giữ tiếng Việt
+
 ## ScanHP 1.3.0
 - Dò viền viết lại, chỉnh trên ảnh thật (CCCD, đăng ký xe, giấy A4, màn hình): chấm điểm theo độ tương phản hai bên mép nên chọn đúng mép tờ giấy thay vì khung in bên trong, và đúng mép thẻ thay vì màng ép
 - Thêm dò theo màu nền ở viền ảnh và Canny theo kênh Lab để dò được thẻ vàng/xanh trên nền gỗ, vải
