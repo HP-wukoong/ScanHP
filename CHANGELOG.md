@@ -1,3 +1,6 @@
+## ScanHP 1.2.1
+- Sửa lỗi cài đặt: bộ cài vivo báo "APK thiếu chứng chỉ nhà phát triển". Thêm chữ ký v1 bên cạnh v2/v3 để mọi bộ cài đều nhận
+
 ## ScanHP 1.2.0
 - Cập nhật trong app có thanh tiến độ: phần trăm, MB, tốc độ, thời gian còn lại, nút Hủy; tải xong tự mở bước cài đặt, mở app xong báo đã lên bản mới
 - Gửi log lỗi lên GitHub (issue của HP-wukoong/ScanHP): tự bắt crash và lỗi xử lý ảnh kèm nhật ký thao tác; có mã GitHub trong Cài đặt thì gửi tự động, chưa có thì mở sẵn trang tạo issue; thêm mục "Báo lỗi / gửi nhật ký" ở tab Tôi

@@ -22,6 +22,9 @@ android {
             storePassword = System.getenv("SCANHP_KS_PASS") ?: "scanhp2026"
             keyAlias = "scanhp"
             keyPassword = System.getenv("SCANHP_KS_PASS") ?: "scanhp2026"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
