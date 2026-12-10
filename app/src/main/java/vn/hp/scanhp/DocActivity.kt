@@ -181,7 +181,8 @@ class DocActivity : AppCompatActivity() {
         val items = ArrayList<String>()
         items.add("PDF (chia sẻ / lưu / in)")
         items.add("Ảnh JPG")
-        if (d.isCard) items.add("Bản in A4 có đủ 2 mặt thẻ")
+        val hasCard = d.isCard || d.pages.any { it.card }
+        if (hasCard) items.add("Bản in A4 có đủ 2 mặt thẻ")
         AlertDialog.Builder(this).setTitle("Xuất").setItems(items.toTypedArray()) { _, w ->
             when (w) {
                 0 -> pdfDialog()

@@ -153,7 +153,8 @@ object Exporter {
     }
 
     fun exportCardSheet(ctx: Context, doc: Doc, copies: Int, border: Boolean, asPdf: Boolean): File {
-        val pages = doc.pages.filter { doc.proc(it).exists() }
+        val all = doc.pages.filter { doc.proc(it).exists() }
+        val pages = if (doc.isCard) all else all.filter { it.card }.ifEmpty { all }
         require(pages.isNotEmpty()) { "Tài liệu chưa có trang" }
         val f = BitmapFactory.decodeFile(doc.proc(pages[0]).path)
         val b = if (pages.size > 1) BitmapFactory.decodeFile(doc.proc(pages[1]).path) else null

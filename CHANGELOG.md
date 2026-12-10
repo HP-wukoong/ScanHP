@@ -1,8 +1,9 @@
+## ScanHP 1.1.0
+- Giao diện mới theo bố cục CamScanner: ô tìm kiếm, lưới chức năng, danh sách gần đây, thanh dưới 4 tab, nút chụp tròn ở giữa
+- Quét thông minh: một chế độ duy nhất, tự nhận ra thẻ hay giấy, tự cắt viền và nắn phẳng
+- Bộ dò viền mới: thử nhiều cách, chấm điểm, chọn khung tốt nhất; ổn định hơn với giấy nền tối, thẻ nhiều màu
+- Nhập ảnh/PDF tự nhận dạng thẻ, giấy
+- Thẻ CCCD 2 mặt vẫn có chế độ riêng
+
 ## ScanHP 1.0.0
-- Quét CCCD/thẻ 2 mặt, tự dò viền, tự chụp khi ổn định, đọc mã QR CCCD gắn chip
-- Quét giấy tờ và tài liệu: nắn phẳng, bộ lọc Tự động / Tăng nét / Xám / Trắng đen
-- Ghép nhiều tài liệu, PDF, ảnh thành một; tách, nén PDF; PDF sang ảnh
-- Chữ ký tay hoặc tách từ ảnh, đặt lên mọi trang
-- OCR tiếng Việt chạy offline
-- In A4 đúng kích thước thẻ (85,6×54 mm)
-- Miễn phí, không quảng cáo, dữ liệu chỉ nằm trên máy; tự báo bản mới từ GitHub
+- Quét CCCD/thẻ, giấy tờ, ghép PDF, chữ ký, OCR tiếng Việt offline

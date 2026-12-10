@@ -1,12 +1,12 @@
 package vn.hp.scanhp
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,13 +30,25 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
+    private val TEAL = 0xFF2E9E7E.toInt()
+    private val GREY = 0xFF8A94A0.toInt()
+
     private lateinit var busy: Busy
-    private lateinit var list: RecyclerView
-    private lateinit var empty: TextView
+    private lateinit var panes: List<View>
+    private lateinit var tabIcons: List<TextView>
+    private lateinit var tabLabels: List<TextView>
+    private lateinit var homeRecents: LinearLayout
+    private lateinit var homeEmpty: TextView
+    private lateinit var filesList: RecyclerView
+    private lateinit var filesEmpty: TextView
     private lateinit var search: EditText
+    private lateinit var selBar: LinearLayout
+    private lateinit var selTitle: TextView
+    private lateinit var chooseBtn: TextView
     private val adapter = DocAdapter()
     private var all: List<Doc> = emptyList()
     private var query = ""
+    private var tab = 0
     private var selecting = false
     private val selected = LinkedHashSet<String>()
     private val df = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
@@ -44,57 +57,54 @@ class MainActivity : AppCompatActivity() {
         val id = r.data?.getStringExtra(ScanActivity.X_DOC)
         if (r.resultCode == RESULT_OK && id != null) openDoc(id)
     }
-    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!uris.isNullOrEmpty()) importUris(uris)
+    private val importFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) importUris(uris, false)
+    }
+    private val importImagesLauncher = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (!uris.isNullOrEmpty()) importUris(uris, false)
+    }
+    private val ocrPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) extractText(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "ScanHP"
         busy = Busy(this)
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-
-        search = EditText(this).apply {
-            hint = "Tìm tài liệu…"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setSingleLine()
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            doAfterTextChanged { query = it?.toString()?.trim() ?: ""; applyFilter() }
-        }
-        root.addView(search, lp(MATCH, WRAP).apply { setMargins(dp(12), dp(8), dp(12), dp(4)) })
-
+        val outer = FrameLayout(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
         val frame = FrameLayout(this)
-        list = RecyclerView(this)
-        list.layoutManager = LinearLayoutManager(this)
-        list.adapter = adapter
-        list.setHasFixedSize(false)
-        frame.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
-        empty = TextView(this).apply {
-            text = "Chưa có tài liệu nào.\nBấm CCCD, Giấy tờ hoặc Tài liệu bên dưới để quét."
-            gravity = Gravity.CENTER
-            textSize = 16f
-            setTextColor(0xFF777777.toInt())
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-        }
-        frame.addView(empty, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
-        root.addView(frame, lp(MATCH, 0, 1f))
+        val home = buildHome()
+        val files = buildFiles()
+        val tools = buildTools()
+        val me = buildMe()
+        panes = listOf(home, files, tools, me)
+        for (p in panes) frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+        col.addView(frame, lp(MATCH, 0, 1f))
+        col.addView(buildNav(), lp(MATCH, dp(62)))
+        outer.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        val bar = hbox()
-        bar.setPadding(dp(8), dp(6), dp(8), dp(10))
-        bar.setBackgroundColor(0xFFFFFFFF.toInt())
-        bar.elevation = dp(8).toFloat()
-        bar.addView(button("CCCD") { scan(Store.TYPE_CARD) }, lp(0, WRAP, 1.2f))
-        bar.addView(button("Giấy tờ") { scan(Store.TYPE_PAPER) }, lp(0, WRAP, 1.2f))
-        bar.addView(button("Tài liệu") { scan(Store.TYPE_DOC) }, lp(0, WRAP, 1.2f))
-        bar.addView(button("Nhập", false) { importLauncher.launch(arrayOf("image/*", "application/pdf")) }, lp(0, WRAP, 1f))
-        root.addView(bar, lp(MATCH, WRAP))
-        setContentView(root)
+        val fab = TextView(this).apply {
+            text = "📷"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TEAL) }
+            elevation = dp(8).toFloat()
+            setOnClickListener { scan(Store.TYPE_AUTO) }
+        }
+        outer.addView(fab, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = dp(28) })
+        setContentView(outer)
 
         onBackPressedDispatcher.addCallback(this) {
-            if (selecting) setSelecting(false) else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            when {
+                selecting -> setSelecting(false)
+                tab != 0 -> showTab(0)
+                else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
         }
+        showTab(0)
         handleIntent(intent)
         Updater.check(this, false)
     }
@@ -109,6 +119,293 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    // ---------- khung giao diện ----------
+
+    private fun circleTile(icon: String, label: String, bg: Int, onClick: () -> Unit): LinearLayout {
+        val c = vbox()
+        c.gravity = Gravity.CENTER_HORIZONTAL
+        c.setPadding(dp(2), dp(6), dp(2), dp(6))
+        val ic = TextView(this).apply {
+            text = icon; textSize = 25f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(bg); setStroke(dp(1), 0xFFE3E8EE.toInt())
+            }
+        }
+        c.addView(ic, lp(dp(62), dp(62)))
+        c.addView(TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFF222222.toInt())
+            maxLines = 2; setPadding(0, dp(6), 0, 0)
+        }, lp(MATCH, WRAP))
+        c.setOnClickListener { onClick() }
+        return c
+    }
+
+    private fun buildHome(): View {
+        val sv = ScrollView(this)
+        val v = vbox()
+        v.setPadding(dp(14), dp(10), dp(14), dp(100))
+
+        val top = hbox()
+        val s = TextView(this).apply {
+            text = "🔍   Tìm tài liệu"; textSize = 16f; setTextColor(GREY)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xFFEDEFF3.toInt()) }
+            setOnClickListener { showTab(1); search.requestFocus() }
+        }
+        top.addView(s, lp(0, WRAP, 1f))
+        top.addView(TextView(this).apply {
+            text = "⚙"; textSize = 24f; setPadding(dp(14), 0, dp(4), 0); setTextColor(GREY)
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        })
+        v.addView(top, lp(MATCH, WRAP))
+
+        fun row(vararg tiles: View): LinearLayout {
+            val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+            for (t in tiles) r.addView(t, lp(0, WRAP, 1f))
+            return r
+        }
+        val w = 0xFFFFFFFF.toInt()
+        val r1 = row(
+            circleTile("📷", "Quét\nthông minh", 0xFFE6F6F0.toInt()) { scan(Store.TYPE_AUTO) },
+            circleTile("📕", "Công cụ\nPDF", 0xFFFDECEA.toInt()) { showTab(2) },
+            circleTile("🖼", "Nhập\nảnh", 0xFFE8F0FE.toInt()) { importImagesLauncher.launch("image/*") },
+            circleTile("📁", "Nhập\nfile", 0xFFE8F0FE.toInt()) {
+                importFilesLauncher.launch(arrayOf("image/*", "application/pdf"))
+            })
+        val r2 = row(
+            circleTile("🪪", "Thẻ CCCD\n2 mặt", 0xFFE6F6F0.toInt()) { scan(Store.TYPE_CARD) },
+            circleTile("🔤", "Trích\nchữ", 0xFFE6F6F0.toInt()) { ocrPicker.launch("image/*") },
+            circleTile("✍", "Chữ ký", 0xFFFFF4E0.toInt()) {
+                startActivity(Intent(this, SignatureActivity::class.java))
+            },
+            circleTile("▦", "Tất cả", w) { showTab(2) })
+        v.addView(r1, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+        v.addView(r2, lp(MATCH, WRAP).apply { topMargin = dp(4) })
+
+        val head = hbox()
+        head.addView(label("Gần đây", 24f, true, 0xFF111111.toInt()), lp(0, WRAP, 1f))
+        head.addView(TextView(this).apply {
+            text = "Xem tất cả  ›"; textSize = 14f; setTextColor(GREY); setOnClickListener { showTab(1) }
+        })
+        v.addView(head, lp(MATCH, WRAP).apply { topMargin = dp(22); bottomMargin = dp(8) })
+
+        homeRecents = vbox()
+        v.addView(homeRecents, lp(MATCH, WRAP))
+        homeEmpty = TextView(this).apply {
+            text = "Chưa có tài liệu.\nBấm nút máy ảnh ở giữa để quét."
+            gravity = Gravity.CENTER; textSize = 15f; setTextColor(GREY); setPadding(dp(20), dp(40), dp(20), dp(40))
+        }
+        v.addView(homeEmpty, lp(MATCH, WRAP))
+        sv.addView(v)
+        return sv
+    }
+
+    private fun buildFiles(): View {
+        val v = vbox()
+        val head = hbox()
+        head.setPadding(dp(16), dp(12), dp(10), dp(4))
+        head.addView(label("Tệp", 24f, true, 0xFF111111.toInt()), lp(0, WRAP, 1f))
+        chooseBtn = TextView(this).apply {
+            text = "Chọn"; textSize = 16f; setTextColor(TEAL); setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { setSelecting(!selecting) }
+        }
+        head.addView(chooseBtn)
+        v.addView(head, lp(MATCH, WRAP))
+
+        search = EditText(this).apply {
+            hint = "Tìm tài liệu…"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine()
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xFFEDEFF3.toInt()) }
+            doAfterTextChanged { query = it?.toString()?.trim() ?: ""; applyFilter() }
+        }
+        v.addView(search, lp(MATCH, WRAP).apply { setMargins(dp(12), dp(4), dp(12), dp(6)) })
+
+        selBar = hbox()
+        selBar.setPadding(dp(12), dp(0), dp(12), dp(4))
+        selTitle = label("", 14f, true, 0xFF333333.toInt())
+        selBar.addView(selTitle, lp(0, WRAP, 1f))
+        selBar.addView(button("Ghép", true) { mergeSelected() })
+        selBar.addView(button("Xóa", false) { deleteSelected() })
+        selBar.show(false)
+        v.addView(selBar, lp(MATCH, WRAP))
+
+        val fr = FrameLayout(this)
+        filesList = RecyclerView(this)
+        filesList.layoutManager = LinearLayoutManager(this)
+        filesList.adapter = adapter
+        filesList.clipToPadding = false
+        filesList.setPadding(0, 0, 0, dp(100))
+        fr.addView(filesList, FrameLayout.LayoutParams(MATCH, MATCH))
+        filesEmpty = TextView(this).apply {
+            text = "Không có tài liệu nào"; gravity = Gravity.CENTER; textSize = 15f; setTextColor(GREY)
+        }
+        fr.addView(filesEmpty, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        v.addView(fr, lp(MATCH, 0, 1f))
+        return v
+    }
+
+    private fun listRow(icon: String, title: String, desc: String, onClick: () -> Unit): View {
+        val r = hbox()
+        r.setPadding(dp(16), dp(14), dp(16), dp(14))
+        r.background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.WHITE) }
+        r.addView(TextView(this).apply { text = icon; textSize = 24f; setPadding(0, 0, dp(14), 0) })
+        val c = vbox()
+        c.addView(label(title, 16f, true, 0xFF111111.toInt()))
+        if (desc.isNotEmpty()) c.addView(label(desc, 12f, false, GREY))
+        r.addView(c, lp(0, WRAP, 1f))
+        r.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(GREY) })
+        r.setOnClickListener { onClick() }
+        r.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(5), dp(12), dp(5)) }
+        return r
+    }
+
+    private fun tool(act: String) = {
+        startActivity(Intent(this, ToolsActivity::class.java).putExtra("act", act))
+    }
+
+    private fun buildTools(): View {
+        val sv = ScrollView(this)
+        val v = vbox()
+        v.setPadding(0, dp(12), 0, dp(100))
+        v.addView(label("Công cụ", 24f, true, 0xFF111111.toInt()), lp(MATCH, WRAP).apply { setMargins(dp(16), 0, 0, dp(8)) })
+        v.addView(listRow("🧩", "Ghép PDF / ảnh", "Nối nhiều file thành một", tool("merge")))
+        v.addView(listRow("✂", "Tách / lấy trang PDF", "Chọn khoảng trang cần giữ", tool("split")))
+        v.addView(listRow("🗜", "Nén PDF", "Giảm dung lượng để gửi Zalo, email", tool("compress")))
+        v.addView(listRow("🖼", "PDF → ảnh JPG", "Mỗi trang một ảnh", tool("toimg")))
+        v.addView(listRow("📄", "Ảnh → PDF", "Ghép nhiều ảnh thành PDF", tool("img2pdf")))
+        v.addView(listRow("🪪", "Quét thẻ CCCD 2 mặt", "Tự đọc QR, xuất A4 đúng kích thước thẻ") { scan(Store.TYPE_CARD) })
+        v.addView(listRow("🔤", "Trích chữ (OCR)", "Chọn ảnh, nhận dạng tiếng Việt") { ocrPicker.launch("image/*") })
+        v.addView(listRow("✍", "Chữ ký của tôi", "Vẽ tay hoặc tách từ ảnh") {
+            startActivity(Intent(this, SignatureActivity::class.java))
+        })
+        sv.addView(v)
+        return sv
+    }
+
+    private fun buildMe(): View {
+        val sv = ScrollView(this)
+        val v = vbox()
+        v.setPadding(0, dp(12), 0, dp(100))
+        v.addView(label("Tôi", 24f, true, 0xFF111111.toInt()), lp(MATCH, WRAP).apply { setMargins(dp(16), 0, 0, dp(8)) })
+        val card = vbox(18)
+        card.background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(TEAL) }
+        card.addView(label("ScanHP", 24f, true, Color.WHITE))
+        card.addView(label("Phiên bản ${BuildConfig.VERSION_NAME}", 14f, false, 0xFFE6F6F0.toInt()))
+        card.addView(label("Miễn phí · không quảng cáo · dữ liệu chỉ nằm trên máy\nTác giả: Nguyễn Hồ Hoài Phúc (HP-wukoong)", 13f, false, 0xFFE6F6F0.toInt()))
+        v.addView(card, lp(MATCH, WRAP).apply { setMargins(dp(12), dp(4), dp(12), dp(10)) })
+        v.addView(listRow("⚙", "Cài đặt", "Tự chụp, bộ lọc mặc định, viền thẻ") {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        })
+        v.addView(listRow("⬆", "Kiểm tra bản mới", "Tải và cài ngay từ GitHub") { Updater.check(this, true) })
+        v.addView(listRow("🌐", "Trang GitHub", "HP-wukoong/ScanHP") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/HP-wukoong/ScanHP")))
+        })
+        sv.addView(v)
+        return sv
+    }
+
+    private fun buildNav(): View {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.setBackgroundColor(Color.WHITE)
+        bar.elevation = dp(10).toFloat()
+        val icons = ArrayList<TextView>(); val labels = ArrayList<TextView>()
+        fun item(icon: String, name: String, idx: Int): View {
+            val c = vbox()
+            c.gravity = Gravity.CENTER
+            val i = TextView(this).apply { text = icon; textSize = 21f; gravity = Gravity.CENTER }
+            val l = TextView(this).apply { text = name; textSize = 12f; gravity = Gravity.CENTER }
+            c.addView(i); c.addView(l)
+            icons.add(i); labels.add(l)
+            c.setOnClickListener { showTab(idx) }
+            return c
+        }
+        bar.addView(item("🏠", "Trang chủ", 0), lp(0, MATCH, 1f))
+        bar.addView(item("🗂", "Tệp", 1), lp(0, MATCH, 1f))
+        bar.addView(View(this), lp(0, MATCH, 1f))
+        bar.addView(item("🧰", "Công cụ", 2), lp(0, MATCH, 1f))
+        bar.addView(item("👤", "Tôi", 3), lp(0, MATCH, 1f))
+        tabIcons = icons; tabLabels = labels
+        return bar
+    }
+
+    private fun showTab(t: Int) {
+        if (selecting && t != 1) setSelecting(false)
+        tab = t
+        for ((i, p) in panes.withIndex()) p.show(i == t)
+        for (i in tabIcons.indices) {
+            tabLabels[i].setTextColor(if (i == t) TEAL else GREY)
+            tabIcons[i].alpha = if (i == t) 1f else 0.55f
+        }
+    }
+
+    // ---------- dữ liệu ----------
+
+    private fun refresh() {
+        runBg(null, "", { Store.list() }) { l ->
+            all = l
+            selected.retainAll(l.map { it.id }.toSet())
+            applyFilter()
+            buildRecents()
+        }
+    }
+
+    private fun buildRecents() {
+        homeRecents.removeAllViews()
+        homeEmpty.show(all.isEmpty())
+        for ((i, d) in all.take(6).withIndex()) {
+            val box = vbox()
+            box.background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.WHITE) }
+            box.setPadding(dp(10), dp(10), dp(10), dp(10))
+            val row = hbox()
+            val th = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFFE0E6EE.toInt()) }
+            val f = d.pages.firstOrNull()
+            if (f != null) Thumbs.load(lifecycleScope, th, d.proc(f), 260)
+            row.addView(th, lp(dp(66), dp(86)))
+            val c = vbox()
+            c.setPadding(dp(14), 0, dp(6), 0)
+            c.addView(label(d.name, 16f, true, 0xFF111111.toInt()).apply { maxLines = 2 })
+            c.addView(label(df.format(Date(d.updated)) + "  ·  " + d.pages.size + " trang", 13f, false, GREY))
+            row.addView(c, lp(0, WRAP, 1f))
+            box.addView(row)
+            if (i == 0) {
+                val act = hbox()
+                act.addView(button("Chia sẻ", false) { shareDoc(d) }, lp(0, WRAP, 1f))
+                act.addView(button("Trích chữ", false) {
+                    startActivity(Intent(this, OcrActivity::class.java).putExtra(OcrActivity.X_DOC, d.id).putExtra(OcrActivity.X_PAGE, -1))
+                }, lp(0, WRAP, 1f))
+                act.addView(button("Xem") { openDoc(d.id) }, lp(0, WRAP, 1f))
+                box.addView(act, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            }
+            box.setOnClickListener { openDoc(d.id) }
+            box.setOnLongClickListener { docMenu(d); true }
+            homeRecents.addView(box, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun applyFilter() {
+        val q = query.lowercase()
+        val l = if (q.isEmpty()) all else all.filter { it.name.lowercase().contains(q) || it.note.lowercase().contains(q) }
+        adapter.submit(l)
+        filesEmpty.show(l.isEmpty())
+        updateSel()
+    }
+
+    private fun setSelecting(v: Boolean) {
+        selecting = v
+        if (!v) selected.clear()
+        adapter.notifyDataSetChanged()
+        updateSel()
+    }
+
+    private fun updateSel() {
+        selBar.show(selecting)
+        chooseBtn.text = if (selecting) "Hủy" else "Chọn"
+        selTitle.text = "Đã chọn ${selected.size}"
+    }
+
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         val uris = ArrayList<Uri>()
@@ -120,7 +417,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (uris.isNotEmpty()) {
             setIntent(Intent(this, MainActivity::class.java))
-            importUris(uris)
+            importUris(uris, true)
         }
     }
 
@@ -132,63 +429,24 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, DocActivity::class.java).putExtra(DocActivity.X_DOC, id))
     }
 
-    private fun refresh() {
-        runBg(null, "", { Store.list() }) { l ->
-            all = l
-            selected.retainAll(l.map { it.id }.toSet())
-            applyFilter()
+    private fun shareDoc(d: Doc) {
+        runBg(busy, "Đang tạo PDF…", {
+            Exporter.exportPdf(this, d, Prefs.pdfQuality, Prefs.pageSize, null, null)
+        }) { f -> Exporter.share(this, listOf(f), "application/pdf") }
+    }
+
+    private fun extractText(uri: Uri) {
+        runBg(busy, "Đang chuẩn bị ảnh…", {
+            val d = Store.create("Trích chữ " + Exporter.stamp(), Store.TYPE_AUTO)
+            PdfTools.importImages(this, d, listOf(uri)) { _, _ -> }
+            if (d.pages.isEmpty()) { Store.delete(d); null } else d.id
+        }) { id ->
+            if (id == null) toast("Không đọc được ảnh")
+            else startActivity(Intent(this, OcrActivity::class.java).putExtra(OcrActivity.X_DOC, id).putExtra(OcrActivity.X_PAGE, 0))
         }
     }
 
-    private fun applyFilter() {
-        val q = query.lowercase()
-        val l = if (q.isEmpty()) all else all.filter { it.name.lowercase().contains(q) || it.note.lowercase().contains(q) }
-        adapter.submit(l)
-        empty.show(l.isEmpty())
-        updateTitle()
-    }
-
-    private fun updateTitle() {
-        title = if (selecting) "Đã chọn ${selected.size}" else "ScanHP"
-    }
-
-    private fun setSelecting(v: Boolean) {
-        selecting = v
-        if (!v) selected.clear()
-        adapter.notifyDataSetChanged()
-        updateTitle()
-        invalidateOptionsMenu()
-    }
-
-    // ---------- menu ----------
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (selecting) {
-            menu.add(0, 10, 0, "Ghép thành 1 tài liệu").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            menu.add(0, 11, 1, "Xóa đã chọn")
-            menu.add(0, 12, 2, "Hủy chọn")
-        } else {
-            menu.add(0, 1, 0, "Chọn nhiều / Ghép")
-            menu.add(0, 2, 1, "Công cụ PDF")
-            menu.add(0, 3, 2, "Chữ ký của tôi")
-            menu.add(0, 4, 3, "Cài đặt")
-        }
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            1 -> setSelecting(true)
-            2 -> startActivity(Intent(this, ToolsActivity::class.java))
-            3 -> startActivity(Intent(this, SignatureActivity::class.java))
-            4 -> startActivity(Intent(this, SettingsActivity::class.java))
-            10 -> mergeSelected()
-            11 -> deleteSelected()
-            12 -> setSelecting(false)
-            else -> return super.onOptionsItemSelected(item)
-        }
-        return true
-    }
+    // ---------- ghép / xóa ----------
 
     private fun mergeSelected() {
         val docs = selected.mapNotNull { id -> all.firstOrNull { it.id == id } }
@@ -196,7 +454,7 @@ class MainActivity : AppCompatActivity() {
         val et = EditText(this).apply { setText("Ghép " + Exporter.stamp()); setSingleLine() }
         AlertDialog.Builder(this)
             .setTitle("Ghép ${docs.size} tài liệu")
-            .setMessage("Trang sẽ nối theo thứ tự bạn chọn. Tài liệu gốc được giữ nguyên.")
+            .setMessage("Trang nối theo thứ tự bạn chọn. Tài liệu gốc được giữ nguyên.")
             .setView(et)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Ghép") { _, _ ->
@@ -222,14 +480,14 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- nhập ảnh / PDF ----------
 
-    private fun importUris(uris: List<Uri>) {
+    private fun importUris(uris: List<Uri>, ask: Boolean) {
         val pdfs = uris.filter { PdfTools.isPdf(this, it) }
         val imgs = uris.filter { it !in pdfs }
-        if (imgs.isEmpty()) { runImport(emptyList(), pdfs, Store.TYPE_DOC); return }
-        val types = arrayOf(Store.TYPE_DOC, Store.TYPE_PAPER, Store.TYPE_CARD)
+        if (imgs.isEmpty() || !ask) { runImport(imgs, pdfs, Store.TYPE_AUTO); return }
+        val types = arrayOf(Store.TYPE_AUTO, Store.TYPE_DOC, Store.TYPE_PAPER, Store.TYPE_CARD)
         AlertDialog.Builder(this)
             .setTitle("Nhập ${imgs.size} ảnh thành…")
-            .setItems(arrayOf("Tài liệu", "Giấy tờ", "CCCD / Thẻ (nắn đúng tỉ lệ thẻ)")) { _, w ->
+            .setItems(arrayOf("Tự nhận dạng (khuyên dùng)", "Tài liệu", "Giấy tờ", "CCCD / Thẻ")) { _, w ->
                 runImport(imgs, pdfs, types[w])
             }
             .setNegativeButton("Hủy", null)
@@ -257,8 +515,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- danh sách ----------
-
     private fun docMenu(d: Doc) {
         AlertDialog.Builder(this)
             .setTitle(d.name)
@@ -266,9 +522,7 @@ class MainActivity : AppCompatActivity() {
                 when (w) {
                     0 -> openDoc(d.id)
                     1 -> rename(d)
-                    2 -> runBg(busy, "Đang tạo PDF…", {
-                        Exporter.exportPdf(this, d, Prefs.pdfQuality, Prefs.pageSize, null, null)
-                    }) { f -> Exporter.share(this, listOf(f), "application/pdf") }
+                    2 -> shareDoc(d)
                     3 -> AlertDialog.Builder(this).setTitle("Xóa \"${d.name}\"?")
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ -> Store.delete(d); refresh() }.show()
@@ -286,6 +540,8 @@ class MainActivity : AppCompatActivity() {
             }.show()
     }
 
+    // ---------- danh sách tệp ----------
+
     private inner class VH(
         val root: LinearLayout, val thumb: ImageView, val name: TextView,
         val sub: TextView, val check: CheckBox
@@ -302,8 +558,8 @@ class MainActivity : AppCompatActivity() {
             val ctx = parent.context
             val row = ctx.hbox()
             row.setPadding(ctx.dp(12), ctx.dp(8), ctx.dp(12), ctx.dp(8))
-            row.setBackgroundColor(0xFFFFFFFF.toInt())
-            row.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(10), ctx.dp(4), ctx.dp(10), ctx.dp(4)) }
+            row.background = GradientDrawable().apply { cornerRadius = ctx.dp(14).toFloat(); setColor(Color.WHITE) }
+            row.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(ctx.dp(12), ctx.dp(4), ctx.dp(12), ctx.dp(4)) }
             val th = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFFE0E6EE.toInt()) }
             row.addView(th, lp(ctx.dp(64), ctx.dp(84)))
             val col = ctx.vbox()
@@ -328,7 +584,7 @@ class MainActivity : AppCompatActivity() {
             h.root.setOnClickListener {
                 if (selecting) {
                     if (!selected.add(d.id)) selected.remove(d.id)
-                    notifyItemChanged(h.bindingAdapterPosition); updateTitle()
+                    notifyItemChanged(h.bindingAdapterPosition); updateSel()
                 } else openDoc(d.id)
             }
             h.root.setOnLongClickListener {

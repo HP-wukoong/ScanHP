@@ -15,7 +15,8 @@ class Page(
     var quad: FloatArray,
     var filter: String,
     var rot: Int,
-    val overlays: MutableList<Overlay> = mutableListOf()
+    val overlays: MutableList<Overlay> = mutableListOf(),
+    var card: Boolean = false
 )
 
 class Doc(
@@ -37,6 +38,7 @@ object Store {
     const val TYPE_DOC = "doc"
     const val TYPE_CARD = "card"
     const val TYPE_PAPER = "paper"
+    const val TYPE_AUTO = "auto"
 
     lateinit var root: File
     lateinit var sigDir: File
@@ -51,6 +53,7 @@ object Store {
     fun typeLabel(t: String) = when (t) {
         TYPE_CARD -> "CCCD / Thẻ"
         TYPE_PAPER -> "Giấy tờ"
+        TYPE_AUTO -> "Quét"
         else -> "Tài liệu"
     }
 
@@ -100,7 +103,7 @@ object Store {
         val n = create(name, if (types.size == 1) types.first() else TYPE_DOC)
         for (d in docs) for (p in d.pages) {
             val np = Page(newId(), p.quad.copyOf(), p.filter, p.rot,
-                p.overlays.map { Overlay(it.file, it.cx, it.cy, it.w) }.toMutableList())
+                p.overlays.map { Overlay(it.file, it.cx, it.cy, it.w) }.toMutableList(), p.card)
             if (d.orig(p).exists()) d.orig(p).copyTo(n.orig(np), true)
             if (d.proc(p).exists()) d.proc(p).copyTo(n.proc(np), true)
             n.pages.add(np)
@@ -121,7 +124,7 @@ object Store {
                 ov.put(oj)
             }
             val pj = JSONObject()
-            pj.put("id", p.id); pj.put("quad", q); pj.put("filter", p.filter); pj.put("rot", p.rot); pj.put("ov", ov)
+            pj.put("id", p.id); pj.put("quad", q); pj.put("filter", p.filter); pj.put("rot", p.rot); pj.put("ov", ov); pj.put("card", p.card)
             pages.put(pj)
         }
         val j = JSONObject()
@@ -145,7 +148,7 @@ object Store {
                 val o = oa.getJSONObject(k)
                 ovs.add(Overlay(o.getString("f"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.getDouble("w").toFloat()))
             }
-            d.pages.add(Page(pj.getString("id"), q, pj.optString("filter", Filter.AUTO.name), pj.optInt("rot", 0), ovs))
+            d.pages.add(Page(pj.getString("id"), q, pj.optString("filter", Filter.AUTO.name), pj.optInt("rot", 0), ovs, pj.optBoolean("card", false)))
         }
         return d
     }

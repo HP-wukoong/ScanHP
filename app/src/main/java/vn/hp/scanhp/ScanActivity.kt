@@ -193,7 +193,8 @@ class ScanActivity : AppCompatActivity() {
             else "Lật sang mặt SAU (có mã QR)"
         } else {
             titleTv.text = Store.typeLabel(type) + " · " + (baseCount + added) + " trang"
-            hintTv.text = "Đưa giấy tờ vào khung, tự chụp khi ổn định"
+            hintTv.text = if (type == Store.TYPE_AUTO) "Đưa thẻ hoặc giấy tờ vào khung — tự nhận dạng, tự cắt viền"
+            else "Đưa giấy tờ vào khung, tự chụp khi ổn định"
         }
         doneTv.text = if (added > 0) "Xong ($added)" else "Xong"
     }
@@ -263,8 +264,10 @@ class ScanActivity : AppCompatActivity() {
         if (q != null) {
             val n = FloatArray(8) { i -> (q[i] / (if (i % 2 == 0) rw else rh)).coerceIn(0f, 1f) }
             val area = abs(shoelace(n)) / 2f
-            val card = type == Store.TYPE_CARD
-            if (area > (if (card) 0.07f else 0.18f) && (!card || Pipeline.cardAspectOk(n, rw, rh))) nq = n
+            val cardMode = type == Store.TYPE_CARD
+            val okShape = if (cardMode) area > 0.07f && Pipeline.cardAspectOk(n, rw, rh)
+            else area > 0.18f || (type == Store.TYPE_AUTO && area > 0.07f && Pipeline.cardAspectOk(n, rw, rh, 0.1f))
+            if (okShape) nq = n
         }
         if (nq != null) {
             val p = lastQuad
@@ -347,7 +350,7 @@ class ScanActivity : AppCompatActivity() {
                     val r = Pipeline.addAuto(target, raw)
                     raw.delete()
                     page = r.first; detected = r.second
-                    if (target.isCard) {
+                    if (target.isCard || r.first.card) {
                         val b = BitmapFactory.decodeFile(target.proc(r.first).path)
                         if (b != null) {
                             val info = CccdQr.scan(b)

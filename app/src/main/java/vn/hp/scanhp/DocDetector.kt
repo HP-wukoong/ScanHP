@@ -2,6 +2,7 @@ package vn.hp.scanhp
 
 import android.graphics.Bitmap
 import org.opencv.android.Utils
+import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
@@ -32,6 +33,9 @@ object DocDetector {
         return q
     }
 
+    private class Cand(val q: FloatArray, val score: Double)
+
+    /** Dò tứ giác bằng nhiều cách tiền xử lý, chấm điểm theo diện tích rồi chọn khung tốt nhất. */
     fun detect(gray: Mat, strict: Boolean): FloatArray? {
         val maxSide = 480.0
         val s = min(1.0, maxSide / max(gray.cols(), gray.rows()))
@@ -40,81 +44,84 @@ object DocDetector {
         else gray.copyTo(small)
         Imgproc.GaussianBlur(small, small, Size(5.0, 5.0), 0.0)
         val area = small.rows().toDouble() * small.cols()
+        val minFrac = 0.06
+        val cands = ArrayList<Cand>()
 
         val bin = Mat()
         val otsu = Imgproc.threshold(small, bin, 0.0, 255.0, Imgproc.THRESH_BINARY or Imgproc.THRESH_OTSU)
         val edges = Mat()
-        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
-        var result: FloatArray? = null
+        val k3 = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+        val k7 = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(7.0, 7.0))
+
         val params = arrayOf(doubleArrayOf(otsu * 0.5, otsu), doubleArrayOf(30.0, 90.0), doubleArrayOf(75.0, 200.0))
         for (p in params) {
             Imgproc.Canny(small, edges, p[0], p[1])
-            Imgproc.dilate(edges, edges, kernel)
-            result = findQuad(edges, area, 0.12)
-            if (result != null) break
+            Imgproc.dilate(edges, edges, k3)
+            collect(edges, area, minFrac, strict, cands)
         }
-        if (result == null) {
-            // giấy sáng trên nền tối
-            Imgproc.morphologyEx(bin, bin, Imgproc.MORPH_CLOSE, Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(7.0, 7.0)))
-            result = findQuad(bin, area, 0.15)
-        }
-        if (result == null && !strict) result = largestRect(edges, area)
+        val closed = Mat()
+        Imgproc.morphologyEx(bin, closed, Imgproc.MORPH_CLOSE, k7)
+        collect(closed, area, minFrac, strict, cands)
+        val inv = Mat()
+        Core.bitwise_not(bin, inv)
+        Imgproc.morphologyEx(inv, inv, Imgproc.MORPH_CLOSE, k7)
+        collect(inv, area, minFrac, strict, cands)
+        val ad = Mat()
+        Imgproc.adaptiveThreshold(small, ad, 255.0, Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C, Imgproc.THRESH_BINARY_INV, 31, 8.0)
+        Imgproc.morphologyEx(ad, ad, Imgproc.MORPH_CLOSE, k7)
+        collect(ad, area, minFrac, strict, cands)
 
-        small.release(); bin.release(); edges.release(); kernel.release()
-        if (result != null) for (i in result.indices) result[i] = (result[i] / s).toFloat()
-        return result
+        small.release(); bin.release(); edges.release(); k3.release(); k7.release()
+        closed.release(); inv.release(); ad.release()
+
+        val best = cands.maxByOrNull { it.score } ?: return null
+        return FloatArray(8) { i -> (best.q[i] / s).toFloat() }
     }
 
-    private fun findQuad(bin: Mat, imgArea: Double, minFrac: Double): FloatArray? {
+    private fun collect(bin: Mat, imgArea: Double, minFrac: Double, strict: Boolean, out: MutableList<Cand>) {
         val contours = ArrayList<MatOfPoint>()
         val hier = Mat()
         Imgproc.findContours(bin, contours, hier, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
         hier.release()
         val sorted = contours.map { it to Imgproc.contourArea(it) }.sortedByDescending { it.second }
-        var best: FloatArray? = null
-        for ((c, a) in sorted.take(12)) {
+        for ((c, a) in sorted.take(8)) {
             if (a < imgArea * minFrac) break
+            if (a > imgArea * 0.96) continue
             val c2f = MatOfPoint2f(*c.toArray())
             val peri = Imgproc.arcLength(c2f, true)
+            var found = false
             for (eps in doubleArrayOf(0.02, 0.03, 0.045)) {
                 val ap = MatOfPoint2f()
                 Imgproc.approxPolyDP(c2f, ap, eps * peri, true)
                 if (ap.total() == 4L) {
                     val pts = ap.toArray()
                     val mp = MatOfPoint(*pts)
-                    val ok = Imgproc.isContourConvex(mp) && Imgproc.contourArea(mp) > imgArea * minFrac && angleOk(pts)
+                    val ok = Imgproc.isContourConvex(mp) && angleOk(pts)
+                    val pa = Imgproc.contourArea(mp)
                     mp.release()
-                    if (ok) { best = order(pts); ap.release(); break }
+                    if (ok && pa > imgArea * minFrac && pa < imgArea * 0.96) {
+                        out.add(Cand(doubleOrder(pts), pa / imgArea)); found = true
+                    }
                 }
                 ap.release()
+                if (found) break
+            }
+            if (!found) {
+                val r = Imgproc.minAreaRect(c2f)
+                val ra = r.size.width * r.size.height
+                val sol = if (ra > 0) a / ra else 0.0
+                if (sol > (if (strict) 0.9 else 0.8) && ra > imgArea * minFrac && ra < imgArea * 1.1) {
+                    val pts = arrayOfNulls<Point>(4)
+                    r.points(pts)
+                    out.add(Cand(doubleOrder(pts.map { it!! }.toTypedArray()), a / imgArea * 0.85))
+                }
             }
             c2f.release()
-            if (best != null) break
         }
         contours.forEach { it.release() }
-        return best
     }
 
-    private fun largestRect(edges: Mat, imgArea: Double): FloatArray? {
-        val contours = ArrayList<MatOfPoint>()
-        val hier = Mat()
-        Imgproc.findContours(edges, contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
-        hier.release()
-        val big = contours.maxByOrNull { Imgproc.contourArea(it) }
-        var res: FloatArray? = null
-        if (big != null) {
-            val c2f = MatOfPoint2f(*big.toArray())
-            val r = Imgproc.minAreaRect(c2f)
-            if (r.size.width * r.size.height > imgArea * 0.25) {
-                val pts = arrayOfNulls<Point>(4)
-                r.points(pts)
-                res = order(pts.map { it!! }.toTypedArray())
-            }
-            c2f.release()
-        }
-        contours.forEach { it.release() }
-        return res
-    }
+    private fun doubleOrder(pts: Array<Point>): FloatArray = order(pts)
 
     /** Loại các tứ giác méo quá (góc < 45° hoặc > 135°). */
     private fun angleOk(p: Array<Point>): Boolean {

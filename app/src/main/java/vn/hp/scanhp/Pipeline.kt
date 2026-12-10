@@ -16,7 +16,7 @@ object Pipeline {
         return try {
             val orig = BitmapFactory.decodeFile(doc.orig(p).path) ?: return null
             val q = FloatArray(8) { i -> p.quad[i] * (if (i % 2 == 0) orig.width else orig.height) }
-            var b = ImageProc.warp(orig, q, doc.isCard)
+            var b = ImageProc.warp(orig, q, doc.isCard || p.card)
             if (b !== orig) orig.recycle()
             val f = ImageProc.filter(b, Filter.of(p.filter))
             if (f !== b) b.recycle()
@@ -60,8 +60,8 @@ object Pipeline {
         return b
     }
 
-    fun addRaw(doc: Doc, raw: File, quadNorm: FloatArray, filter: String, rot: Int): Page {
-        val p = Page(Store.newId(), quadNorm, filter, rot)
+    fun addRaw(doc: Doc, raw: File, quadNorm: FloatArray, filter: String, rot: Int, card: Boolean = false): Page {
+        val p = Page(Store.newId(), quadNorm, filter, rot, mutableListOf(), card)
         raw.copyTo(doc.orig(p), true)
         render(doc, p)
         doc.pages.add(p)
@@ -69,30 +69,35 @@ object Pipeline {
     }
 
     /**
-     * Thêm 1 ảnh vào tài liệu: tự dò 4 góc, nắn phẳng, áp bộ lọc mặc định theo loại.
-     * Trả về (trang, đã dò được góc tin cậy hay chưa).
+     * Thêm 1 ảnh vào tài liệu: tự dò 4 góc, nắn phẳng, áp bộ lọc mặc định.
+     * Ở chế độ "auto" tự nhận ra thẻ (tỉ lệ ID-1) hay giấy.
+     * Trả về (trang, đã dò được góc hay chưa).
      */
     fun addAuto(doc: Doc, raw: File): Pair<Page, Boolean> {
         var quad = Store.fullQuad()
         var ok = false
+        var isCard = doc.isCard
         val bmp = Img.decodeSampled(raw, 1000)
         if (bmp != null) {
             val q = DocDetector.detectBitmap(bmp, strict = false)
             if (q != null) {
-                val n = FloatArray(8) { i -> q[i] / (if (i % 2 == 0) bmp.width else bmp.height) }
-                for (i in n.indices) n[i] = n[i].coerceIn(0f, 1f)
-                if (!doc.isCard || cardAspectOk(n, bmp.width, bmp.height)) {
+                val n = FloatArray(8) { i -> (q[i] / (if (i % 2 == 0) bmp.width else bmp.height)).coerceIn(0f, 1f) }
+                if (doc.isCard) {
+                    if (cardAspectOk(n, bmp.width, bmp.height)) { quad = n; ok = true }
+                } else {
                     quad = n; ok = true
+                    if (doc.type == Store.TYPE_AUTO && cardAspectOk(n, bmp.width, bmp.height, 0.1f)) isCard = true
                 }
             }
             bmp.recycle()
         }
-        val page = addRaw(doc, raw, quad, Prefs.filterFor(doc.type), 0)
+        val filter = if (isCard) Prefs.cardFilter else Prefs.filterFor(doc.type)
+        val page = addRaw(doc, raw, quad, filter, 0, isCard && !doc.isCard)
         return Pair(page, ok)
     }
 
-    /** Thẻ ID-1 có tỉ lệ ≈ 1.586; chấp nhận lệch rộng vì ảnh chụp nghiêng. */
-    fun cardAspectOk(qn: FloatArray, w: Int, h: Int): Boolean {
+    /** Thẻ ID-1 có tỉ lệ ≈ 1.586; tol là độ lệch cho phép. */
+    fun cardAspectOk(qn: FloatArray, w: Int, h: Int, tol: Float = 0.35f): Boolean {
         fun d(a: Int, b: Int): Float {
             val dx = (qn[a] - qn[b]) * w; val dy = (qn[a + 1] - qn[b + 1]) * h
             return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -101,6 +106,6 @@ object Pipeline {
         val wd = (top + bottom) / 2; val ht = (left + right) / 2
         if (wd <= 0f || ht <= 0f) return false
         val r = max(wd, ht) / min(wd, ht)
-        return abs(r - 1.586f) < 0.35f
+        return abs(r - 1.586f) < tol
     }
 }

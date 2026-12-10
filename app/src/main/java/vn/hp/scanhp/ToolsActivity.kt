@@ -23,17 +23,27 @@ class ToolsActivity : AppCompatActivity() {
         title = "Công cụ PDF"
         busy = Busy(this)
         val v = vbox(16)
+        val both = arrayOf("application/pdf", "image/*")
         fun add(text: String, desc: String, key: String, mimes: Array<String>) {
             v.addView(button(text) { action = key; picker.launch(mimes) }, lp(MATCH, WRAP).apply { topMargin = dp(10) })
             v.addView(label(desc, 12f, false, 0xFF666666.toInt()))
         }
-        val both = arrayOf("application/pdf", "image/*")
         add("Ghép PDF / ảnh", "Chọn nhiều file, nối theo thứ tự chọn", "merge", both)
         add("Tách / lấy trang PDF", "Nhập khoảng trang, ví dụ 1-3,5", "split", arrayOf("application/pdf"))
         add("Nén PDF cho nhẹ", "Vẽ lại từng trang để gửi Zalo, email", "compress", arrayOf("application/pdf"))
         add("PDF → ảnh JPG", "Mỗi trang một ảnh", "toimg", arrayOf("application/pdf"))
         add("Ảnh → PDF", "Chọn nhiều ảnh, ghép thành 1 PDF", "img2pdf", arrayOf("image/*"))
         setContentView(ScrollView(this).apply { addView(v) })
+        when (val a = intent.getStringExtra("act")) {
+            "merge", "img2pdf", "split", "compress", "toimg" -> {
+                action = a
+                picker.launch(when (a) {
+                    "merge" -> both
+                    "img2pdf" -> arrayOf("image/*")
+                    else -> arrayOf("application/pdf")
+                })
+            }
+        }
     }
 
     private fun progress(label: String) = { i: Int, n: Int -> runOnUiThread { busy.text("$label ${minOf(i + 1, n)}/$n…") } }

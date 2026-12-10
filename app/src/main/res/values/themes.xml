@@ -1,17 +1,17 @@
 <resources>
     <style name="Theme.ScanHP" parent="Theme.MaterialComponents.Light.DarkActionBar">
-        <item name="colorPrimary">#1565C0</item>
-        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorPrimary">#2E9E7E</item>
+        <item name="colorPrimaryVariant">#1F7A60</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#00A884</item>
         <item name="colorSecondaryVariant">#00796B</item>
         <item name="colorOnSecondary">#FFFFFF</item>
-        <item name="android:statusBarColor">#0D47A1</item>
+        <item name="android:statusBarColor">#1F7A60</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
     <style name="Theme.ScanHP.Dark" parent="Theme.MaterialComponents">
-        <item name="colorPrimary">#1565C0</item>
-        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorPrimary">#2E9E7E</item>
+        <item name="colorPrimaryVariant">#1F7A60</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#00C896</item>
         <item name="colorOnSecondary">#000000</item>
@@ -19,10 +19,19 @@
         <item name="android:windowBackground">@color/black</item>
     </style>
     <style name="Theme.ScanHP.Camera" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="colorPrimary">#1565C0</item>
+        <item name="colorPrimary">#2E9E7E</item>
         <item name="colorSecondary">#00C896</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowBackground">@color/black</item>
+    </style>
+    <style name="Theme.ScanHP.Main" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">#2E9E7E</item>
+        <item name="colorPrimaryVariant">#1F7A60</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#2E9E7E</item>
+        <item name="android:statusBarColor">#F7F8FA</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/bg</item>
     </style>
 </resources>
