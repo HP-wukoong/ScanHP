@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tờ giấy -->
+    <path android:fillColor="#FFFFFF" android:pathData="M40,32 L62,32 L70,40 L70,76 L40,76 Z" />
+    <path android:fillColor="#BBDEFB" android:pathData="M62,32 L62,40 L70,40 Z" />
+    <path android:fillColor="#90A4AE" android:pathData="M45,45 h20 v2.5 h-20 z M45,51 h20 v2.5 h-20 z M45,63 h20 v2.5 h-20 z M45,69 h13 v2.5 h-13 z" />
+    <!-- tia quét -->
+    <path android:fillColor="#00E5A8" android:pathData="M30,56.5 h48 v3.5 h-48 z" />
+    <!-- 4 góc khung -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M30,38 V30 H38 M70,30 H78 V38 M78,70 V78 H70 M38,78 H30 V70" />
+</vector>

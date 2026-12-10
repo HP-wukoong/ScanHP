@@ -1,0 +1,106 @@
+package vn.hp.scanhp
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+object Pipeline {
+    /** Ảnh gốc → nắn phẳng → bộ lọc → xoay (chưa có chữ ký). Người gọi tự recycle. */
+    fun renderBase(doc: Doc, p: Page): Bitmap? {
+        return try {
+            val orig = BitmapFactory.decodeFile(doc.orig(p).path) ?: return null
+            val q = FloatArray(8) { i -> p.quad[i] * (if (i % 2 == 0) orig.width else orig.height) }
+            var b = ImageProc.warp(orig, q, doc.isCard)
+            if (b !== orig) orig.recycle()
+            val f = ImageProc.filter(b, Filter.of(p.filter))
+            if (f !== b) b.recycle()
+            b = f
+            if (p.rot % 360 != 0) {
+                val r = Img.rotate(b, p.rot)
+                if (r !== b) b.recycle()
+                b = r
+            }
+            b
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** ảnh gốc → nắn phẳng → bộ lọc → xoay → chữ ký → lưu. */
+    fun render(doc: Doc, p: Page): Boolean {
+        return try {
+            var b = renderBase(doc, p) ?: return false
+            if (p.overlays.isNotEmpty()) b = drawOverlays(b, p)
+            Img.save(b, doc.proc(p), 92)
+            b.recycle()
+            true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    fun drawOverlays(src: Bitmap, p: Page): Bitmap {
+        val b = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
+        val c = Canvas(b)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        for (o in p.overlays) {
+            val s = BitmapFactory.decodeFile(File(Store.sigDir, o.file).path) ?: continue
+            val w = o.w * b.width
+            val h = w * s.height / s.width
+            val cx = o.cx * b.width; val cy = o.cy * b.height
+            c.drawBitmap(s, null, RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), paint)
+            s.recycle()
+        }
+        return b
+    }
+
+    fun addRaw(doc: Doc, raw: File, quadNorm: FloatArray, filter: String, rot: Int): Page {
+        val p = Page(Store.newId(), quadNorm, filter, rot)
+        raw.copyTo(doc.orig(p), true)
+        render(doc, p)
+        doc.pages.add(p)
+        return p
+    }
+
+    /**
+     * Thêm 1 ảnh vào tài liệu: tự dò 4 góc, nắn phẳng, áp bộ lọc mặc định theo loại.
+     * Trả về (trang, đã dò được góc tin cậy hay chưa).
+     */
+    fun addAuto(doc: Doc, raw: File): Pair<Page, Boolean> {
+        var quad = Store.fullQuad()
+        var ok = false
+        val bmp = Img.decodeSampled(raw, 1000)
+        if (bmp != null) {
+            val q = DocDetector.detectBitmap(bmp, strict = false)
+            if (q != null) {
+                val n = FloatArray(8) { i -> q[i] / (if (i % 2 == 0) bmp.width else bmp.height) }
+                for (i in n.indices) n[i] = n[i].coerceIn(0f, 1f)
+                if (!doc.isCard || cardAspectOk(n, bmp.width, bmp.height)) {
+                    quad = n; ok = true
+                }
+            }
+            bmp.recycle()
+        }
+        val page = addRaw(doc, raw, quad, Prefs.filterFor(doc.type), 0)
+        return Pair(page, ok)
+    }
+
+    /** Thẻ ID-1 có tỉ lệ ≈ 1.586; chấp nhận lệch rộng vì ảnh chụp nghiêng. */
+    fun cardAspectOk(qn: FloatArray, w: Int, h: Int): Boolean {
+        fun d(a: Int, b: Int): Float {
+            val dx = (qn[a] - qn[b]) * w; val dy = (qn[a + 1] - qn[b + 1]) * h
+            return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        }
+        val top = d(0, 2); val bottom = d(6, 4); val left = d(0, 6); val right = d(2, 4)
+        val wd = (top + bottom) / 2; val ht = (left + right) / 2
+        if (wd <= 0f || ht <= 0f) return false
+        val r = max(wd, ht) / min(wd, ht)
+        return abs(r - 1.586f) < 0.35f
+    }
+}
