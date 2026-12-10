@@ -190,45 +190,61 @@ object Updater {
             }
         }
 
+        /** Tải có tiếp tục (Range) và tự thử lại khi mạng 4G chập chờn. */
         private fun download(f: File): Boolean {
             if (f.exists() && rel.size > 0 && f.length() == rel.size) return true
             val part = File(f.path + ".part")
-            part.delete()
-            var c: HttpURLConnection? = null
-            try {
-                c = URL(rel.apkUrl).openConnection() as HttpURLConnection
-                c.connectTimeout = 15000; c.readTimeout = 20000
-                c.instanceFollowRedirects = true
-                c.setRequestProperty("User-Agent", "ScanHP-App")
-                if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
-                val total = if (c.contentLengthLong > 0) c.contentLengthLong else rel.size
-                var done = 0L; var lastBytes = 0L; var lastT = SystemClock.elapsedRealtime(); var speed = 0.0
-                c.inputStream.use { i ->
-                    part.outputStream().use { o ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            if (cancelled) return false
-                            val n = i.read(buf)
-                            if (n < 0) break
-                            o.write(buf, 0, n); done += n
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastT >= 250) {
-                                speed = (done - lastBytes) * 1000.0 / (now - lastT)
-                                lastBytes = done; lastT = now
-                                ui(done, total, speed)
+            var lastErr: Throwable? = null
+            var speed = 0.0
+            for (attempt in 1..6) {
+                if (cancelled) { part.delete(); return false }
+                var c: HttpURLConnection? = null
+                try {
+                    val have = if (part.exists()) part.length() else 0L
+                    c = URL(rel.apkUrl).openConnection() as HttpURLConnection
+                    c.connectTimeout = 20000; c.readTimeout = 45000
+                    c.instanceFollowRedirects = true
+                    c.setRequestProperty("User-Agent", "ScanHP-App")
+                    if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
+                    val code = c.responseCode
+                    if (code !in 200..299) throw IOException("HTTP $code")
+                    var done = have
+                    if (code == 200 && have > 0) { part.delete(); done = 0 } // máy chủ không hỗ trợ tiếp tục
+                    val len = c.contentLengthLong
+                    val total = if (rel.size > 0) rel.size else if (len > 0) len + done else 0L
+                    var lastBytes = done; var lastT = SystemClock.elapsedRealtime()
+                    c.inputStream.use { i ->
+                        java.io.FileOutputStream(part, done > 0).use { o ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                if (cancelled) { part.delete(); return false }
+                                val n = i.read(buf)
+                                if (n < 0) break
+                                o.write(buf, 0, n); done += n
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastT >= 250) {
+                                    speed = (done - lastBytes) * 1000.0 / (now - lastT)
+                                    lastBytes = done; lastT = now
+                                    ui(done, total, speed)
+                                }
                             }
                         }
                     }
+                    if (total > 0 && done != total) throw IOException("Thiếu dữ liệu $done/$total")
+                    f.delete()
+                    if (!part.renameTo(f)) throw IOException("Không lưu được file")
+                    ui(done, total, speed)
+                    return true
+                } catch (e: Throwable) {
+                    lastErr = e
+                    Reporter.note("tải lần $attempt lỗi: ${e.javaClass.simpleName} ${e.message}")
+                    Thread.sleep(1200L * attempt)
+                } finally {
+                    c?.disconnect()
                 }
-                if (total > 0 && done != total) throw IOException("Thiếu dữ liệu $done/$total")
-                f.delete()
-                if (!part.renameTo(f)) throw IOException("Không lưu được file")
-                ui(done, total, speed)
-                return true
-            } finally {
-                c?.disconnect()
-                if (cancelled) part.delete()
             }
+            part.delete()
+            throw lastErr ?: IOException("Không tải được")
         }
     }
 }

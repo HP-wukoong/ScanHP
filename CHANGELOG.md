@@ -1,3 +1,11 @@
+## ScanHP 1.3.0
+- Dò viền viết lại, chỉnh trên ảnh thật (CCCD, đăng ký xe, giấy A4, màn hình): chấm điểm theo độ tương phản hai bên mép nên chọn đúng mép tờ giấy thay vì khung in bên trong, và đúng mép thẻ thay vì màng ép
+- Thêm dò theo màu nền ở viền ảnh và Canny theo kênh Lab để dò được thẻ vàng/xanh trên nền gỗ, vải
+- Xem trước khi quét: làm mượt khung, bỏ khung yếu
+- Bộ lọc mới: Magic Color (giữ màu, làm phẳng nền) và Bỏ bóng; màn Chỉnh ảnh với thanh trượt độ sáng, tương phản, độ nét (lưu theo từng trang)
+- Cảnh báo ngay sau khi chụp nếu ảnh bị mờ hoặc chói sáng
+- Cập nhật trong app: tải tiếp tục từ chỗ đứt, tự thử lại tối đa 6 lần, chờ lâu hơn trên 4G (sửa lỗi timeout ở issue #3)
+
 ## ScanHP 1.2.2
 - Sửa lỗi chính: chụp xong báo "không đọc được ảnh" (mọi ảnh chụp/nhập bị loại do đọc kích thước ảnh sai). Ghi lỗi thật vào nhật ký gửi GitHub
 

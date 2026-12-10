@@ -77,6 +77,28 @@ object ImageProc {
                 lut.release()
                 val m = Mat(); Core.merge(res, m); res.forEach { it.release() }; m
             }
+            Filter.MAGIC -> {
+                // Magic Color: làm phẳng nền trên kênh sáng, giữ & tăng nhẹ màu, làm nét
+                val lab = Mat(); Imgproc.cvtColor(rgb, lab, Imgproc.COLOR_RGB2Lab)
+                val ch = ArrayList<Mat>(); Core.split(lab, ch); lab.release()
+                val l = bgDivide(ch[0]); val lut = contrastLut(38.0, 1.12); Core.LUT(l, lut, l); lut.release()
+                ch[0].release(); ch[0] = l
+                for (i in 1..2) ch[i].convertTo(ch[i], -1, 1.3, 128.0 * (1 - 1.3))
+                val m0 = Mat(); Core.merge(ch, m0); ch.forEach { it.release() }
+                val m = Mat(); Imgproc.cvtColor(m0, m, Imgproc.COLOR_Lab2RGB); m0.release()
+                val blur = Mat(); Imgproc.GaussianBlur(m, blur, Size(0.0, 0.0), 1.6)
+                Core.addWeighted(m, 1.5, blur, -0.5, 0.0, m); blur.release()
+                m
+            }
+            Filter.SHADOW -> {
+                // Bỏ bóng: chia nền từng kênh, không ép tương phản – giữ nét chữ và ảnh tự nhiên
+                val ch = ArrayList<Mat>(); Core.split(rgb, ch)
+                val res = ArrayList<Mat>()
+                val lut = contrastLut(12.0, 1.0)
+                for (c in ch) { val d = bgDivide(c); Core.LUT(d, lut, d); res.add(d); c.release() }
+                lut.release()
+                val m = Mat(); Core.merge(res, m); res.forEach { it.release() }; m
+            }
             Filter.ENHANCE -> {
                 val lab = Mat()
                 Imgproc.cvtColor(rgb, lab, Imgproc.COLOR_RGB2Lab)
@@ -114,6 +136,43 @@ object ImageProc {
         Utils.matToBitmap(out, res)
         out.release()
         return res
+    }
+
+    /** Chỉnh tay: bright/contrast/sharp trong -50..50. */
+    fun adjust(bmp: Bitmap, bright: Int, contrast: Int, sharp: Int): Bitmap {
+        if ((bright == 0 && contrast == 0 && sharp == 0) || !App.cvReady) return bmp
+        val rgba = Mat(); Utils.bitmapToMat(bmp, rgba)
+        val m = Mat(); Imgproc.cvtColor(rgba, m, Imgproc.COLOR_RGBA2RGB); rgba.release()
+        val a = 1.0 + contrast / 100.0
+        // giữ trung điểm 128 khi đổi tương phản, cộng thêm độ sáng
+        m.convertTo(m, -1, a, 128.0 * (1 - a) + bright * 2.0)
+        if (sharp > 0) {
+            val blur = Mat(); Imgproc.GaussianBlur(m, blur, Size(0.0, 0.0), 1.6)
+            val k = sharp / 50.0 * 1.2
+            Core.addWeighted(m, 1 + k, blur, -k, 0.0, m); blur.release()
+        } else if (sharp < 0) {
+            Imgproc.GaussianBlur(m, m, Size(0.0, 0.0), -sharp / 50.0 * 1.5 + 0.3)
+        }
+        val out = Bitmap.createBitmap(m.cols(), m.rows(), Bitmap.Config.ARGB_8888)
+        Utils.matToBitmap(m, out); m.release()
+        return out
+    }
+
+    /** Điểm nét (phương sai Laplacian trên ảnh 640px) và tỉ lệ vùng cháy sáng. */
+    fun quality(bmp: Bitmap): Pair<Double, Double> {
+        if (!App.cvReady) return Pair(999.0, 0.0)
+        val s = min(1.0, 640.0 / max(bmp.width, bmp.height))
+        val sm = if (s < 1.0) Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(8), (bmp.height * s).toInt().coerceAtLeast(8), true) else bmp
+        val rgba = Mat(); Utils.bitmapToMat(sm, rgba); if (sm !== bmp) sm.recycle()
+        val g = Mat(); Imgproc.cvtColor(rgba, g, Imgproc.COLOR_RGBA2GRAY); rgba.release()
+        val lap = Mat(); Imgproc.Laplacian(g, lap, CvType.CV_64F)
+        val mean = org.opencv.core.MatOfDouble(); val sd = org.opencv.core.MatOfDouble()
+        Core.meanStdDev(lap, mean, sd)
+        val v = sd.toArray()[0].let { it * it }
+        val hi = Mat(); Imgproc.threshold(g, hi, 250.0, 255.0, Imgproc.THRESH_BINARY)
+        val glare = Core.countNonZero(hi).toDouble() / (g.rows() * g.cols())
+        lap.release(); hi.release(); g.release(); mean.release(); sd.release()
+        return Pair(v, glare)
     }
 
     /** Ước lượng nền (bóng, giấy ngả màu) ở 1/4 độ phân giải rồi chia để làm trắng nền. */

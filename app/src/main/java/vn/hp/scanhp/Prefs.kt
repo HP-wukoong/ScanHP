@@ -59,6 +59,8 @@ object Prefs {
 enum class Filter(val label: String) {
     ORIGINAL("Gốc"),
     AUTO("Tự động"),
+    MAGIC("Magic Color"),
+    SHADOW("Bỏ bóng"),
     ENHANCE("Tăng nét màu"),
     GRAY("Xám"),
     BW("Trắng đen");

@@ -11,6 +11,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 object Pipeline {
+    /** Cảnh báo chất lượng của ảnh vừa xử lý gần nhất (mờ/chói), null nếu ổn. */
+    @Volatile var lastWarn: String? = null
+
     /** Ảnh gốc → nắn phẳng → bộ lọc → xoay (chưa có chữ ký). Người gọi tự recycle. */
     fun renderBase(doc: Doc, p: Page): Bitmap? {
         return try {
@@ -21,6 +24,11 @@ object Pipeline {
             val f = ImageProc.filter(b, Filter.of(p.filter))
             if (f !== b) b.recycle()
             b = f
+            if (p.adj.any { it != 0 }) {
+                val a = ImageProc.adjust(b, p.adj[0], p.adj[1], p.adj[2])
+                if (a !== b) b.recycle()
+                b = a
+            }
             if (p.rot % 360 != 0) {
                 val r = Img.rotate(b, p.rot)
                 if (r !== b) b.recycle()
@@ -80,7 +88,11 @@ object Pipeline {
         var ok = false
         var isCard = doc.isCard
         val bmp = Img.decodeSampled(raw, 1000)
+        lastWarn = null
         if (bmp != null) {
+            val (blur, glare) = ImageProc.quality(bmp)
+            if (blur < 40.0) lastWarn = "Ảnh bị mờ — nên chụp lại cho nét"
+            else if (glare > 0.12) lastWarn = "Ảnh bị chói sáng — nghiêng nhẹ để tránh phản quang"
             val q = DocDetector.detectBitmap(bmp, strict = false)
             if (q != null) {
                 val n = FloatArray(8) { i -> (q[i] / (if (i % 2 == 0) bmp.width else bmp.height)).coerceIn(0f, 1f) }

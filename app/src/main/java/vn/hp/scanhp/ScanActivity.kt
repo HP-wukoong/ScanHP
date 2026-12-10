@@ -260,7 +260,7 @@ class ScanActivity : AppCompatActivity() {
             else -> gray.copyTo(rot)
         }
         val rw = rot.cols(); val rh = rot.rows()
-        val q = DocDetector.detect(rot, true)
+        val q = DocDetector.detect(rot, true, 320.0)
         rot.release(); gray.release(); full.release()
 
         var nq: FloatArray? = null
@@ -277,6 +277,7 @@ class ScanActivity : AppCompatActivity() {
             var moved = 1f
             if (p != null) { moved = 0f; for (i in 0 until 8) moved = maxOf(moved, abs(p[i] - nq[i])) }
             stable = if (moved < 0.025f) stable + 1 else 0
+            if (p != null && moved < 0.08f) nq = FloatArray(8) { i -> p[i] * 0.45f + nq!![i] * 0.55f }
             lastQuad = nq
         } else {
             stable = 0; lastQuad = null
@@ -389,6 +390,7 @@ class ScanActivity : AppCompatActivity() {
             Reporter.note("xử lý xong: dò viền=$detected thẻ=${page.card} qr=$qr")
             if (qr) toast("Đã đọc mã QR trên thẻ")
             else if (!detected) toast("Chưa dò được viền — mở trang để chỉnh góc")
+            else Pipeline.lastWarn?.let { toast(it) }
             if (Prefs.confirmCrop || (!detected && !finishRequested)) {
                 if (pending == 0 && !finishRequested) {
                     capturing = true

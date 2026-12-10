@@ -16,7 +16,9 @@ class Page(
     var filter: String,
     var rot: Int,
     val overlays: MutableList<Overlay> = mutableListOf(),
-    var card: Boolean = false
+    var card: Boolean = false,
+    /** Chỉnh tay: sáng, tương phản, độ nét (-50..50). */
+    var adj: IntArray = intArrayOf(0, 0, 0)
 )
 
 class Doc(
@@ -103,7 +105,7 @@ object Store {
         val n = create(name, if (types.size == 1) types.first() else TYPE_DOC)
         for (d in docs) for (p in d.pages) {
             val np = Page(newId(), p.quad.copyOf(), p.filter, p.rot,
-                p.overlays.map { Overlay(it.file, it.cx, it.cy, it.w) }.toMutableList(), p.card)
+                p.overlays.map { Overlay(it.file, it.cx, it.cy, it.w) }.toMutableList(), p.card, p.adj.copyOf())
             if (d.orig(p).exists()) d.orig(p).copyTo(n.orig(np), true)
             if (d.proc(p).exists()) d.proc(p).copyTo(n.proc(np), true)
             n.pages.add(np)
@@ -124,7 +126,7 @@ object Store {
                 ov.put(oj)
             }
             val pj = JSONObject()
-            pj.put("id", p.id); pj.put("quad", q); pj.put("filter", p.filter); pj.put("rot", p.rot); pj.put("ov", ov); pj.put("card", p.card)
+            pj.put("id", p.id); pj.put("quad", q); pj.put("filter", p.filter); pj.put("rot", p.rot); pj.put("ov", ov); pj.put("card", p.card); pj.put("adj", JSONArray(p.adj.toList()))
             pages.put(pj)
         }
         val j = JSONObject()
@@ -148,7 +150,8 @@ object Store {
                 val o = oa.getJSONObject(k)
                 ovs.add(Overlay(o.getString("f"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.getDouble("w").toFloat()))
             }
-            d.pages.add(Page(pj.getString("id"), q, pj.optString("filter", Filter.AUTO.name), pj.optInt("rot", 0), ovs, pj.optBoolean("card", false)))
+            d.pages.add(Page(pj.getString("id"), q, pj.optString("filter", Filter.AUTO.name), pj.optInt("rot", 0), ovs, pj.optBoolean("card", false),
+                pj.optJSONArray("adj")?.let { a -> IntArray(3) { i -> a.optInt(i, 0) } } ?: intArrayOf(0, 0, 0)))
         }
         return d
     }

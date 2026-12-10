@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.os.Bundle
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -53,6 +55,7 @@ class PageActivity : AppCompatActivity() {
         tools.addView(button("↺", false) { rotate(270) })
         tools.addView(button("↻", false) { rotate(90) })
         tools.addView(button("Chỉnh góc", false) { crop() })
+        tools.addView(button("Chỉnh ảnh", false) { adjustDialog() })
         tools.addView(button("Ký", false) { sign() })
         tools.addView(button("OCR", false) { ocr() })
         tools.addView(button("Xóa", false) { delete() })
@@ -99,6 +102,30 @@ class PageActivity : AppCompatActivity() {
         p.filter = f.name
         Store.save(d)
         rerender()
+    }
+
+    /** Thanh trượt sáng / tương phản / độ nét, áp dụng khi bấm Xong. */
+    private fun adjustDialog() {
+        val d = doc ?: return
+        val p = page ?: return
+        val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(12), dp(20), dp(4))
+        val vals = p.adj.copyOf()
+        val names = arrayOf("Độ sáng", "Tương phản", "Độ nét")
+        for (i in 0 until 3) {
+            val tv = TextView(this); tv.text = "${names[i]}: ${vals[i]}"
+            val sb = SeekBar(this); sb.max = 100; sb.progress = vals[i] + 50
+            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, v: Int, u: Boolean) { vals[i] = v - 50; tv.text = "${names[i]}: ${vals[i]}" }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            box.addView(tv); box.addView(sb)
+        }
+        AlertDialog.Builder(this).setTitle("Chỉnh ảnh").setView(box)
+            .setNeutralButton("Đặt lại") { _, _ -> p.adj = intArrayOf(0, 0, 0); Store.save(d); rerender() }
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Xong") { _, _ -> p.adj = vals; Store.save(d); rerender() }.show()
     }
 
     private fun rotate(deg: Int) {
