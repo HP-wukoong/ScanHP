@@ -201,6 +201,7 @@ object PdfTools {
 
 fun AppCompatActivity.offerFiles(files: List<File>, mime: String, title: String) {
     if (files.isEmpty()) return
+    Fx.burst(this, "XONG!")
     val canPrint = files.size == 1 && mime == "application/pdf"
     val items = ArrayList<String>()
     items.add("Chia sẻ (Zalo, Gmail…)")

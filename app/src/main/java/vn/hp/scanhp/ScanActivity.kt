@@ -61,6 +61,7 @@ class ScanActivity : AppCompatActivity() {
     private lateinit var doneTv: TextView
     private lateinit var busy: Busy
     private var capture: ImageCapture? = null
+    private var shutterRef: View? = null
     private var camera: Camera? = null
     private var torch = false
     private var capturing = false
@@ -175,6 +176,8 @@ class ScanActivity : AppCompatActivity() {
             }
             setOnClickListener { shoot() }
         }
+        Fx.spring(shutter)
+        shutterRef = shutter
         doneTv = chip("Xong") { done() }
         fun cell(v: View, w: Int, h: Int) = FrameLayout(this).apply {
             addView(v, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
@@ -227,7 +230,7 @@ class ScanActivity : AppCompatActivity() {
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         an.setAnalyzer(analysisExec) { img ->
-            try { analyze(img) } catch (_: Throwable) { } finally { img.close() }
+            try { analyze(img) } catch (t: Throwable) { Reporter.error("ScanActivity.analyze", t) } finally { img.close() }
         }
         p.unbindAll()
         capture = cap
@@ -303,6 +306,8 @@ class ScanActivity : AppCompatActivity() {
         if (capturing) return
         val cap = capture ?: return
         capturing = true
+        Reporter.note("chụp ($type, bước $step)")
+        shutterRef?.let { Fx.burstAt(this, it, "TÁCH!") }
         stable = 0
         cooldownUntil = SystemClock.elapsedRealtime() + 1800
         val shot = File(Img.rawDir(this), "shot_${System.nanoTime()}.jpg")
@@ -360,7 +365,8 @@ class ScanActivity : AppCompatActivity() {
                     }
                     Store.save(target)
                 }
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                Reporter.error("ScanActivity.enqueue", t)
             }
             val pg = page; val det = detected; val qr = qrFound
             runOnUiThread { onProcessed(target, pg, det, qr) }
@@ -380,6 +386,7 @@ class ScanActivity : AppCompatActivity() {
             added = maxOf(0, added - 1)
             toast("Không đọc được ảnh")
         } else {
+            Reporter.note("xử lý xong: dò viền=$detected thẻ=${page.card} qr=$qr")
             if (qr) toast("Đã đọc mã QR trên thẻ")
             else if (!detected) toast("Chưa dò được viền — mở trang để chỉnh góc")
             if (Prefs.confirmCrop || (!detected && !finishRequested)) {

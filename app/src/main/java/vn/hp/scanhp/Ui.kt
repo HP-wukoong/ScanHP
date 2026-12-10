@@ -44,6 +44,7 @@ fun Context.button(text: String, filled: Boolean = true, onClick: () -> Unit): M
     b.text = text
     b.isAllCaps = false
     b.setOnClickListener { onClick() }
+    Fx.spring(b)
     return b
 }
 
@@ -99,6 +100,7 @@ fun <T> AppCompatActivity.runBg(busy: Busy?, msg: String, block: () -> T, done: 
         }
         busy?.hide()
         if (err != null) {
+            Reporter.error("runBg: $msg", err)
             toast("Lỗi: " + (err.message ?: err.javaClass.simpleName))
         } else {
             @Suppress("UNCHECKED_CAST")

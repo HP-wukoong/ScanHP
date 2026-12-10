@@ -9,6 +9,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        Reporter.init(this)
         Store.init(this)
         cvReady = try {
             OpenCVLoader.initLocal()

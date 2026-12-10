@@ -1,7 +1,9 @@
 package vn.hp.scanhp
 
 import android.os.Bundle
+import android.text.InputType
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ScrollView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -37,6 +39,17 @@ class SettingsActivity : AppCompatActivity() {
         filterRow("Bộ lọc mặc định · CCCD/Thẻ", { Prefs.cardFilter }) { Prefs.cardFilter = it }
 
         v.addView(button("Kiểm tra bản mới") { Updater.check(this, true) }, lp(MATCH, WRAP).apply { topMargin = dp(20) })
+        v.addView(label("Gửi báo lỗi lên GitHub", 15f, true, 0xFF111111.toInt()), lp(MATCH, WRAP).apply { topMargin = dp(24) })
+        v.addView(label("Dán mã truy cập GitHub (fine-grained token, chỉ chọn repo HP-wukoong/ScanHP, quyền Issues: Read and write). Mã chỉ lưu trong máy này. Khi có lỗi, app tự gửi nhật ký thành issue để kiểm tra.", 12f, false, 0xFF666666.toInt()))
+        val tokenEt = EditText(this).apply {
+            setText(Prefs.ghToken); hint = "github_pat_…"; setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        v.addView(tokenEt, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        v.addView(button("Lưu và gửi báo cáo thử") {
+            Prefs.ghToken = tokenEt.text.toString()
+            Reporter.feedback(this, "Thử gửi từ Cài đặt") { toast(it) }
+        }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         v.addView(label("ScanHP ${BuildConfig.VERSION_NAME}\nTác giả: Nguyễn Hồ Hoài Phúc (HP-wukoong)\nMiễn phí, dùng nội bộ, không quảng cáo, dữ liệu chỉ nằm trên máy.\ngithub.com/HP-wukoong/ScanHP",
             13f, false, 0xFF666666.toInt()), lp(MATCH, WRAP).apply { topMargin = dp(14) })
         setContentView(ScrollView(this).apply { addView(v) })

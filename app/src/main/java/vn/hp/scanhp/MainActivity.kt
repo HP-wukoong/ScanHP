@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
             elevation = dp(8).toFloat()
             setOnClickListener { scan(Store.TYPE_AUTO) }
         }
+        Fx.spring(fab)
         outer.addView(fab, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(28) })
         setContentView(outer)
@@ -106,7 +107,9 @@ class MainActivity : AppCompatActivity() {
         }
         showTab(0)
         handleIntent(intent)
+        Updater.afterStart(this)
         Updater.check(this, false)
+        Reporter.onStart(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.resumePending(this)
         refresh()
     }
 
@@ -137,6 +141,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 2; setPadding(0, dp(6), 0, 0)
         }, lp(MATCH, WRAP))
         c.setOnClickListener { onClick() }
+        Fx.spring(c)
         return c
     }
 
@@ -257,6 +262,7 @@ class MainActivity : AppCompatActivity() {
         r.addView(c, lp(0, WRAP, 1f))
         r.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(GREY) })
         r.setOnClickListener { onClick() }
+        Fx.spring(r)
         r.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(5), dp(12), dp(5)) }
         return r
     }
@@ -299,6 +305,12 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         })
         v.addView(listRow("⬆", "Kiểm tra bản mới", "Tải và cài ngay từ GitHub") { Updater.check(this, true) })
+        v.addView(listRow("🐞", "Báo lỗi / gửi nhật ký", "Gửi log lên GitHub để kiểm tra và sửa") {
+            val et = EditText(this).apply { hint = "Mô tả lỗi (không bắt buộc)"; minLines = 2 }
+            AlertDialog.Builder(this).setTitle("Báo lỗi").setView(et)
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Gửi") { _, _ -> Reporter.feedback(this, et.text.toString()) { toast(it) } }.show()
+        })
         v.addView(listRow("🌐", "Trang GitHub", "HP-wukoong/ScanHP") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/HP-wukoong/ScanHP")))
         })
@@ -320,6 +332,7 @@ class MainActivity : AppCompatActivity() {
             c.addView(i); c.addView(l)
             icons.add(i); labels.add(l)
             c.setOnClickListener { showTab(idx) }
+            Fx.spring(c)
             return c
         }
         bar.addView(item("🏠", "Trang chủ", 0), lp(0, MATCH, 1f))
@@ -510,7 +523,7 @@ class MainActivity : AppCompatActivity() {
             Pair(lastId, count)
         }) { r ->
             if (r.first == null) toast("Không nhập được file nào")
-            else if (r.second == 1) openDoc(r.first!!)
+            else if (r.second == 1) { Fx.burst(this, "XONG!"); openDoc(r.first!!) }
             else { toast("Đã nhập ${r.second} tài liệu"); refresh() }
         }
     }

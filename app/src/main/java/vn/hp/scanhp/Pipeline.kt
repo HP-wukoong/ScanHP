@@ -28,6 +28,7 @@ object Pipeline {
             }
             b
         } catch (e: Throwable) {
+            Reporter.error("Pipeline.renderBase", e)
             null
         }
     }
@@ -41,6 +42,7 @@ object Pipeline {
             b.recycle()
             true
         } catch (e: Throwable) {
+            Reporter.error("Pipeline.render", e)
             false
         }
     }

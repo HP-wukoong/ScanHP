@@ -1,3 +1,8 @@
+## ScanHP 1.2.0
+- Cập nhật trong app có thanh tiến độ: phần trăm, MB, tốc độ, thời gian còn lại, nút Hủy; tải xong tự mở bước cài đặt, mở app xong báo đã lên bản mới
+- Gửi log lỗi lên GitHub (issue của HP-wukoong/ScanHP): tự bắt crash và lỗi xử lý ảnh kèm nhật ký thao tác; có mã GitHub trong Cài đặt thì gửi tự động, chưa có thì mở sẵn trang tạo issue; thêm mục "Báo lỗi / gửi nhật ký" ở tab Tôi
+- Hiệu ứng kiểu anime: nút co dẹt rồi bật lò xo, nổ tia + khói + chữ tượng thanh khi chụp, xong việc, cập nhật; tự tắt khi hệ thống tắt hoạt ảnh
+
 ## ScanHP 1.1.0
 - Giao diện mới theo bố cục CamScanner: ô tìm kiếm, lưới chức năng, danh sách gần đây, thanh dưới 4 tab, nút chụp tròn ở giữa
 - Quét thông minh: một chế độ duy nhất, tự nhận ra thẻ hay giấy, tự cắt viền và nắn phẳng

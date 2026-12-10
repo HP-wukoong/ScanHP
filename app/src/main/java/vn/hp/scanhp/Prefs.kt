@@ -37,6 +37,18 @@ object Prefs {
         get() = sp.getLong("lastUpd", 0L)
         set(v) = sp.edit().putLong("lastUpd", v).apply()
 
+    var ghToken: String
+        get() = sp.getString("ghToken", "") ?: ""
+        set(v) = sp.edit().putString("ghToken", v.trim()).apply()
+    var lastVersion: String
+        get() = sp.getString("lastVersion", "") ?: ""
+        set(v) = sp.edit().putString("lastVersion", v).apply()
+    var pendingApk: String
+        get() = sp.getString("pendingApk", "") ?: ""
+        set(v) = sp.edit().putString("pendingApk", v).apply()
+    fun sentAt(k: String): Long = sp.getLong("sent_$k", 0L)
+    fun markSent(k: String) { sp.edit().putLong("sent_$k", System.currentTimeMillis()).apply() }
+
     fun filterFor(type: String): String = when (type) {
         Store.TYPE_CARD -> cardFilter
         Store.TYPE_PAPER -> paperFilter
