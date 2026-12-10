@@ -35,11 +35,19 @@ jobs:
           curl -fsSL -o app/src/main/assets/tessdata/vie.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/vie.traineddata
           ls -la app/src/main/assets/tessdata
 
+      - name: Đọc số phiên bản
+        id: ver
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          IFS=. read -r A B C <<< "$V"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$((A*10000 + B*100 + C))" >> "$GITHUB_OUTPUT"
+
       - name: Build APK
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
+          gradle assembleRelease -PappVersion=${{ steps.ver.outputs.v }} -PappCode=${{ steps.ver.outputs.code }} --stacktrace --no-daemon 2>&1 | tee build.log
 
       - name: Đẩy log lỗi (khi build hỏng)
         if: failure()
@@ -56,7 +64,7 @@ jobs:
           git push -f origin ci-log
 
       - name: Đặt tên APK
-        run: cp app/build/outputs/apk/release/app-release.apk "ScanHP-${GITHUB_REF_NAME//\//-}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "ScanHP-v${{ steps.ver.outputs.v }}.apk"
         shell: bash
 
       - uses: actions/upload-artifact@v4
@@ -65,8 +73,11 @@ jobs:
           path: ScanHP-*.apk
 
       - name: Phát hành
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: ScanHP v${{ steps.ver.outputs.v }}
+          make_latest: true
           files: ScanHP-*.apk
           body_path: CHANGELOG.md
